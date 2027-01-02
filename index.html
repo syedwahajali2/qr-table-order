@@ -243,11 +243,21 @@ function whatsapp(){
   if(lines.length)window.open(`https://wa.me/${WA}?text=`+encodeURIComponent(`Table ${table} order:\n${lines.join('\n')}\nTotal: ${rs(total())}`),'_blank');
 }
 
+
+let soundOn=false,seenOrders=null;
+function announce(o){
+  if(!soundOn)return;
+  try{const ctx=announce.ctx||(announce.ctx=new (window.AudioContext||window.webkitAudioContext)());[880,1174].forEach((f,i)=>{const osc=ctx.createOscillator(),g=ctx.createGain();osc.frequency.value=f;g.gain.value=.18;osc.connect(g);g.connect(ctx.destination);osc.start(ctx.currentTime+i*.22);osc.stop(ctx.currentTime+i*.22+.18)})}catch(e){}
+  const items=o.items.map(i=>`${Number(i.qty)} ${i.name}`).join(', ');
+  const text=`New order! Order number ${o.id}. Table ${Number(o.table_no)}. ${items}. Total ${Number(o.total)} rupees.`;
+  setTimeout(()=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.92;u.volume=1;speechSynthesis.speak(u)}catch(e){}},550);
+}
 function kitchen(s){
   const open=s.orders.filter(o=>o.status==='New'||o.status==='Accepted');
   const done=s.orders.filter(o=>o.status==='Completed');
   const extra=done.reduce((a,o)=>a+o.items.reduce((b,i)=>b+(i.up?i.price*i.qty:0),0),0);
   let h=online?'':`<div class="card warn" style="margin-top:16px">${spin}Offline: naye orders abhi nahi aayenge.</div>`;
+  h+=`<div style="margin-top:16px">${btn('sound','',soundOn?'🔊 Sound ON hai (test dobara suno)':'🔊 Sound on karo','pri')}</div>`;
   h+=`<h2>Live orders (${open.length})</h2>`;
   h+=open.map(o=>`<div class="card ${o.status==='New'?'warn':'ok'}">
     <div class="row between"><span class="tno">Table ${Number(o.table_no)}</span><span class="mut">#${o.id}<br>${hhmm(o.created_at)}</span></div>
@@ -264,7 +274,7 @@ function kitchen(s){
 const hhmm=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
 function login(){
   $('app').innerHTML=`<div class="card" style="margin-top:32px"><h2>Staff login</h2>${loginErr?`<p class="danger" role="alert">${loginErr}</p>`:''}
-  <label>Username<input class="field" id="em" type="text" autocomplete="username" value="admin1"></label>
+  <label>Username<input class="field" id="em" type="text" autocomplete="username" value="admin"></label>
   <label>Password<input class="field" id="pw" type="password" autocomplete="current-password" value="admin1"></label>
   ${btn('login','','Login','pri')}
   <div style="margin-top:12px">${btn('adminlogin','','Admin login','pri')}</div></div>`;
@@ -295,6 +305,7 @@ async function pull(){
     MENU=m.data.sort((a,b)=>rank.indexOf(a.cat)-rank.indexOf(b.cat));
     Object.keys(cart).forEach(id=>{if(!item(id))delete cart[id]});
     orders=o.data.reverse();
+    if(isK&&staff){if(seenOrders===null)seenOrders=new Set(orders.map(x=>x.id));else orders.forEach(x=>{if(!seenOrders.has(x.id)){seenOrders.add(x.id);if(x.status==='New')announce(x)}})}
   }
   refresh();
 }
@@ -351,6 +362,7 @@ document.addEventListener('click',async e=>{
     else{await db.auth.signOut();loginErr='Login nahi hua.';render()}
     return;
   }
+  if(a==='sound'){soundOn=true;announce({id:'test',table_no:1,total:90,items:[{qty:1,name:'Doodh patti'}]});render();return}
   if(a==='logout'){await db.auth.signOut();location.reload();return}
   if(a==='cat'){cat=v;picked=true}
   if(a==='add'||a==='upsell'){
